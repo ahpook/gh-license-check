@@ -44,6 +44,14 @@ Batch every candidate package into a single call and request JSON:
 gh license-check --json pkg:npm/lodash@4.17.21 pkg:npm/@cosmicdrift/kumiko-types@0.351.0
 ```
 
+To check packages recorded in an SPDX or CycloneDX SBOM, use
+`gh license-check --sbom sbom.spdx.json --json`. This requires the optional
+lib4sbom dependency in the extension's Python environment (Python 3.9+).
+The CLI deduplicates PURLs and checks them in batches of 40, returning the same
+JSON shape. Packages without PURLs are skipped with a warning; do not describe a
+passing result as approval of those packages or of the entire SBOM. A document
+with no PURLs is an error. Positional PURLs can be combined with `--sbom`.
+
 Exit codes: `0` means every package is allowed, `1` means at least one package is denied or unknown, and `2` means a usage or API error. An error is never approval. Report it to the user; the message on stderr explains the cause. A 404 means the repository doesn't exist, the user can't read its license policy, or license compliance isn't enabled for it (for example, a personal repository), so the check can't be done there.
 
 The response is keyed by the PURL you submitted:
@@ -71,4 +79,7 @@ Never work around a denial (for example by vendoring the code, copying source fr
 
 ## Scope
 
-The check covers only the packages you submit. It does not evaluate transitive dependencies, and it does not replace the dependency review that runs on pull requests.
+The check covers only the PURLs you submit or extract from an SBOM. Transitive
+dependencies are checked only if their PURLs are included; the tool does not
+resolve additional dependencies. It does not replace the dependency review that
+runs on pull requests.

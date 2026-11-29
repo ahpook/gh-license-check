@@ -75,10 +75,18 @@ A recorded response lives in [`tests/data/live_response.json`](../tests/data/liv
 | HTTP status | When |
 | ----------- | ---- |
 | 404 | The repository doesn't exist, the caller can't read its license policy, or license compliance isn't enabled for it. The endpoint is gated by billing enablement, so personal and non-enabled repositories return 404. |
-| 422 | Invalid body, for example an empty `purls` array. |
-| 503 | The check could not complete. A request with 1,001 PURLs returned 503 while 101 succeeded, so very large batches appear to time out. |
+| 422 | Invalid body, for example an empty `purls` array or more than 40 PURLs. |
+| 503 | The check could not complete; large requests can time out. |
 
-No maximum batch size is documented yet.
+Requests are limited to 40 PURLs. The CLI splits larger inputs (positional
+PURLs, `--sbom`, or both) into requests of at most 40 and merges the result maps.
+
+An oversized request returned HTTP 422 with:
+
+```text
+Invalid request.
+Invalid property /purls: No more than 40 items are allowed; 100 were supplied.
+```
 
 ## Notes for consumers
 

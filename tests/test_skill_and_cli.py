@@ -3,7 +3,9 @@ import io
 import json
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from license_check import cli
 from license_check.cli import main
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,6 +45,24 @@ class CliOutputTests(unittest.TestCase):
         body = json.loads(out.getvalue())
         self.assertEqual(body["purls"]["pkg:npm/lodash@4.17.21"]["status"], "allowed")
         self.assertIn("--mock", err.getvalue())
+
+    def test_positional_purls_are_batched_at_api_limit(self):
+        for count, sizes in [(40, [40]), (41, [40, 1])]:
+            purls = [f"pkg:npm/package-{i}@1.0.0" for i in range(count)]
+            calls = []
+
+            def check(repo, batch):
+                calls.append(batch)
+                return {"purls": {p: {"status": "allowed", "license": "MIT",
+                                      "reason": "allowed_license"} for p in batch}}
+
+            with self.subTest(count=count), \
+                    mock.patch.object(cli.GhApiTransport, "check", side_effect=check), \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                code = main(["--repo", "octo/repo", "--json", *purls])
+            self.assertEqual([len(b) for b in calls], sizes)
+            self.assertEqual(list(json.loads(out.getvalue())["purls"]), purls)
+            self.assertEqual(code, 0)
 
 
 if __name__ == "__main__":

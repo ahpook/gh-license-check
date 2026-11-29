@@ -18,10 +18,12 @@ from typing import List
 
 from . import __version__
 from . import models as m
+from .sbom import extract_purls
 from .transports import GhApiTransport, MockTransport, current_repo
 
 # Default fixtures ship alongside the package (repo-root/fixtures).
 _DEFAULT_FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
+_BATCH_SIZE = 40
 
 _SYMBOL = {
     m.STATUS_ALLOWED: "✓",
@@ -36,6 +38,12 @@ def build_parser() -> argparse.ArgumentParser:
         description="Validate package licenses against a repository's policy.",
     )
     p.add_argument("purls", nargs="*", help="One or more Package URLs (PURLs).")
+    p.add_argument(
+        "--sbom",
+        type=Path,
+        help="Extract PURLs from an SPDX or CycloneDX SBOM file "
+        "(requires lib4sbom). May be combined with positional PURLs.",
+    )
     p.add_argument(
         "-R",
         "--repo",
@@ -70,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--json",
         action="store_true",
         dest="as_json",
-        help="Emit the raw API response body as JSON.",
+        help="Emit API results as JSON (combined across batches).",
     )
     # Accepted for compatibility with earlier versions, where the API call
     # was opt-in. It is now the default.
@@ -82,13 +90,16 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: List[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
-    if not args.purls:
-        print("error: provide at least one PURL to check", file=sys.stderr)
+    if not args.purls and args.sbom is None:
+        print("error: provide at least one PURL or --sbom FILE to check", file=sys.stderr)
         return 2
 
     fail_on = {s.strip() for s in args.fail_on.split(",") if s.strip()}
 
     try:
+        purls = args.purls
+        if args.sbom is not None:
+            purls = list(dict.fromkeys([*purls, *extract_purls(args.sbom)]))
         if args.mock:
             transport = MockTransport(args.fixtures)
             repo = args.repo or "OWNER/REPO"
@@ -100,7 +111,10 @@ def main(argv: List[str] | None = None) -> int:
         else:
             transport = GhApiTransport(hostname=args.hostname)
             repo = args.repo or current_repo()
-        response = transport.check(repo, args.purls)
+        response = {"purls": {}}
+        for offset in range(0, len(purls), _BATCH_SIZE):
+            batch = transport.check(repo, purls[offset:offset + _BATCH_SIZE])
+            response["purls"].update(batch["purls"])
     except Exception as exc:  # surface setup and transport failures cleanly
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -110,11 +124,11 @@ def main(argv: List[str] | None = None) -> int:
     if args.as_json:
         print(json.dumps(response, indent=2))
     else:
-        _print_table(args.purls, results)
+        _print_table(purls, results)
 
     failed = any(
         results.get(purl, {}).get("status", m.STATUS_UNKNOWN) in fail_on
-        for purl in args.purls
+        for purl in purls
     )
     return 1 if failed else 0
 

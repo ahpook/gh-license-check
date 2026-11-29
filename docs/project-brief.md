@@ -21,8 +21,8 @@ The motivating consumer is an AI coding agent:
 
 - **Python**, so it can be hand-edited alongside AI work. It runs as a `gh`
   extension via a small bash launcher (`gh-license-check`) that execs
-  `python3 -m license_check`. Standard library only — no dependencies to
-  install.
+  `python3 -m license_check`. PURL-only checks use the standard library;
+  SBOM input uses optional lib4sbom and requires Python 3.9+.
 - The CLI calls the live API through `gh api`, so it reuses the user's `gh`
   authentication and host configuration. The repository defaults to the one in
   the current directory. A fixture-backed mock (`--mock`) remains for offline
@@ -37,8 +37,10 @@ The motivating consumer is an AI coding agent:
    validate them against the repository's policy through the live API. Began
    against a fixture-backed mock (a few real packages and a policy that permits
    only MIT) before the endpoint shipped.
-2. **Next: SBOM input.** Accept an SPDX or CycloneDX document, extract PURLs
-   with lib4sbom (Apache-2.0), and run them through the same check path. (The
+2. **SBOM input (done).** Accept an SPDX or CycloneDX document via `--sbom`,
+   extract PURLs with optional lib4sbom (Apache-2.0), deduplicate them, and run
+   them through the same check path in batches of 40. Packages without PURLs
+   produce a warning; a document with no PURLs is an error. (The
    API defers SBOM support to async future work; this tool can extract PURLs
    client-side and reuse the synchronous package-checks endpoint, batching to
    stay under the API's apparent request-size limit.)

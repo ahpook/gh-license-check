@@ -14,8 +14,8 @@ pull request.
 gh extension install ahpook/gh-license-check
 ```
 
-Requires `python3` on your `PATH`. There are no Python dependencies (standard
-library only).
+Requires `python3` on your `PATH`. PURL-only checks use the standard library.
+SBOM input additionally requires Python 3.9+ and lib4sbom (see below).
 
 ## Usage
 
@@ -41,6 +41,39 @@ parse.
 Each PURL needs an exact version. A PURL without a version (or a string that
 isn't a PURL) comes back `unknown`.
 
+The API accepts at most 40 PURLs per request, so larger inputs are split into
+batches of 40. JSON output combines all batches into a single `{"purls": {...}}`
+map, and a failed batch exits with code `2` without printing partial results.
+
+### SBOM input
+
+Install the optional parser into the Python environment used by the extension.
+For example, with Python 3.9+ available as `python3`:
+
+```sh
+python3 -m venv ~/.local/share/gh-license-check-venv
+source ~/.local/share/gh-license-check-venv/bin/activate
+python3 -m pip install -r ~/.local/share/gh/extensions/gh-license-check/requirements-sbom.txt
+gh license-check --repo OWNER/REPO --sbom sbom.spdx.json --json
+```
+
+Keep this environment activated when checking SBOMs (the extension uses
+`python3` from your `PATH`). Adjust the extension path if you set `XDG_DATA_HOME`.
+For a source checkout, install with `python3 -m pip install -r requirements-sbom.txt`.
+
+`--sbom FILE` uses lib4sbom to detect SPDX or CycloneDX from the file contents.
+SPDX JSON, YAML and tag-value, and CycloneDX JSON and XML are supported.
+PURLs come from SPDX package external references or CycloneDX components,
+including nested components. No coordinates are inferred from names or versions,
+and licenses declared in the SBOM are not used to override the policy service.
+
+You can combine `--sbom` with positional PURLs. Duplicate PURLs are checked once,
+in first-seen order.
+
+Packages without a PURL are skipped with a warning on stderr, so a passing check
+only covers the extracted PURLs, not the whole SBOM. Empty documents, documents
+with no package PURLs, unreadable files and parsing failures exit with code `2`.
+
 ### Options
 
 | Flag | Description |
@@ -51,6 +84,7 @@ isn't a PURL) comes back `unknown`.
 | `--hostname HOST` | GitHub host to call (for example a GHES or ghe.com host). |
 | `--mock` | Evaluate against local fixtures instead of calling the API (offline use and testing). |
 | `--fixtures DIR` | Fixtures directory for `--mock`. |
+| `--sbom FILE` | Extract and check PURLs from an SPDX or CycloneDX file (requires lib4sbom). |
 
 ### Exit codes
 
@@ -101,6 +135,9 @@ python3 -m unittest discover -s tests                 # offline tests
 python3 -m license_check --mock pkg:npm/lodash@4.17.21  # run without gh or network
 ```
 
+Install `requirements-sbom.txt` in a Python 3.9+ virtual environment to run the
+real SBOM parsing tests; otherwise those tests are skipped.
+
 The offline suite covers PURL parsing, the mock, the `gh api` transport (with a
 fake `gh`), and the CLI against a response recorded from the live API.
 
@@ -121,6 +158,7 @@ of PURL to status, for example
 
 1. Single/few PURLs against policy (done).
 2. Agent skill for in-loop license gating (done, see above).
-3. SBOM input (SPDX and CycloneDX) using lib4sbom: extract PURLs and check them.
+3. SBOM input (done): extract SPDX/CycloneDX PURLs with optional lib4sbom and
+   check them in batches.
 
 See [docs/project-brief.md](docs/project-brief.md) for the full brief.
